@@ -117,10 +117,14 @@ function _calcFoodLocally(userInput) {
     }
     if (!matched) return null; // לא נמצא — שלח לגמיני
 
-    // חישוב פחמימות
-    var baseCarbs = matched.carbs * qty;
+    // חישוב פחמימות — ערך אישי (נשמר מ"זיכרון ארוחות") גובר על הטבלה
+    var ovr = (typeof getFoodOverride === 'function') ? getFoodOverride(matchedKey) : null;
+    var perUnitCarbs = ovr ? ovr.carbs : matched.carbs;
+    var baseCarbs = Math.round(perUnitCarbs * qty * 10) / 10;
     // בטיחות: סך פחמימות חריג לארוחה של ילד — לא נותנים המלצה אוטומטית
     if (baseCarbs > 150) return null;
+    window._lastLocalCalc = { key: matchedKey, qty: qty, baseCarbs: baseCarbs, perUnit: perUnitCarbs,
+                              tableCarbs: matched.carbs, override: !!ovr };
     var hours     = matched.durationH || 3;
     var isFatty      = hours >= 4;
     var isExtremeFat = !!(matched && matched.isExtremeFat);
@@ -1017,9 +1021,15 @@ async function askGeminiAdvisor(userQuestion) {
 
     // ── ניסיון חישוב מקומי מהיר קודם ──────────────────────────
     try {
+        window._lastLocalCalc = null;
         var localResult = _calcFoodLocally(userQuestion);
         if (localResult) {
             showPopup('⚡ ' + userQuestion.trim(), localResult);
+            var lc = window._lastLocalCalc;
+            if (lc && typeof mealMemoryAppend === 'function') {
+                mmLogQuery(lc.key);
+                mealMemoryAppend(lc.key, lc);
+            }
             return;
         }
     } catch(le) {}
@@ -1203,6 +1213,14 @@ async function askGeminiAdvisor(userQuestion) {
             "</div><br><small style='color:#555'>Gemini 2.5 | " +
             new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false}) +
             "</small>");
+        // זיכרון ארוחות — גם כשהמאכל לא בטבלה
+        if (detectedFood && typeof mealMemoryAppend === 'function' &&
+            !/פוד|משאבה|קנולה|חיישן|תיקון|להזריק|iob|cob/i.test(userQuestion)) {
+            var ff = findFood(detectedFood);
+            var memKey = ff ? ff.key : detectedFood;
+            mmLogQuery(memKey);
+            mealMemoryAppend(memKey, null);
+        }
     } catch(e) {
         showPopup('⚠️ שגיאה', 'שגיאת Gemini: ' + e.message);
     }
