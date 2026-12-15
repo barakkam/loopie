@@ -990,11 +990,18 @@ function renderActivities() {
         if (e==='נמוכה'||e==='low')    return INTENSITY_LABELS['low'];
         return INTENSITY_LABELS['medium'];
     }
+    var todayN = new Date().getDay();
     list.innerHTML = ACTIVITIES.map(function(a){
-        return "<div class='activity-item'><div class='act-info'><div class='act-name'>"+a.name+
-               " <small style='color:var(--muted)'>("+_intLabel(a.intensity)+")</small></div>"+
+        var isToday = a.day===todayN;
+        var skipped = isToday && typeof isActivitySkipped==='function' && isActivitySkipped(a);
+        var skipBtn = isToday && typeof applyActivitySkip==='function'
+            ? "<button class='act-del' title='"+(skipped?"החזר להיום":"בטל להיום")+"' onclick='applyActivitySkip("+a.id+","+(!skipped)+",0)' style='background:rgba(245,158,11,0.12);border:1px solid #f59e0b;color:#f59e0b'>"+(skipped?"↩️":"🚫")+"</button>"
+            : "";
+        return "<div class='activity-item'"+(skipped?" style='opacity:0.55'":"")+"><div class='act-info'><div class='act-name'>"+a.name+
+               " <small style='color:var(--muted)'>("+_intLabel(a.intensity)+")</small>"+
+               (skipped?" <small style='color:#f59e0b;font-weight:700'>🚫 בוטל היום</small>":"")+"</div>"+
                "<div class='act-time'>יום "+DAYS_HE[a.day]+" | "+a.from+"–"+a.to+"</div></div>"+
-               "<div style='display:flex;gap:4px'>"+
+               "<div style='display:flex;gap:4px'>"+skipBtn+
                "<button class='act-del' onclick='editActivity("+a.id+")' style='background:rgba(59,130,246,0.15);border:1px solid var(--blue-dim);color:var(--blue)'>📝</button>"+
                "<button class='act-del' onclick='deleteActivity("+a.id+")'>🗑</button></div></div>";
     }).join('');
@@ -1032,6 +1039,7 @@ function checkActiveActivity() {
     var active=null, upcoming=null;
     ACTIVITIES.forEach(function(a){
         if(a.day!==dayN) return;
+        if(typeof isActivitySkipped==='function' && isActivitySkipped(a)) return; // בוטל היום
         var sp=SPORT_PLANS[a.intensity]||SPORT_PLANS.medium;
         var fromMin=parseInt(a.from.split(':')[0])*60+parseInt(a.from.split(':')[1]);
         var toMin  =parseInt(a.to.split(':')[0])*60+parseInt(a.to.split(':')[1]);
@@ -1069,6 +1077,7 @@ function getActivityReduction() {
     var factor=1.0, note='';
     ACTIVITIES.forEach(function(a){
         if(a.day!==dayN) return;
+        if(typeof isActivitySkipped==='function' && isActivitySkipped(a)) return; // בוטל היום
         var sp=SPORT_PLANS[a.intensity]||SPORT_PLANS.medium;
         var fromMin=parseInt(a.from.split(':')[0])*60+parseInt(a.from.split(':')[1]);
         var toMin  =parseInt(a.to.split(':')[0])*60+parseInt(a.to.split(':')[1]);

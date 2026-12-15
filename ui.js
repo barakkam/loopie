@@ -734,6 +734,9 @@ async function askOmnibox() {
     if (!q) return;
     if (input) input.value = '';
 
+    // ── ביטול / החזרת חוג להיום ("היום אין חוג", "לא הולך לכדורגל") ──
+    if (typeof handleActivitySkipCommand === 'function' && handleActivitySkipCommand(q)) return;
+
     // ══════════════════════════════════════════════════════
     // 1. פקודות נתונים מקומיות — TIER 1 (תמיד ראשון)
     // ══════════════════════════════════════════════════════
@@ -1075,7 +1078,9 @@ async function askGeminiAdvisor(userQuestion) {
             var nowDay = new Date().getDay(), nowH2 = new Date().getHours(), nowM2 = new Date().getMinutes();
             ctx._scheduleStr = ACTIVITIES.map(function(a) {
                 var line = a.name + ' יום ' + dayN2[a.day] + ' ' + a.from + '-' + a.to;
-                if (a.day === nowDay) {
+                if (a.day === nowDay && typeof isActivitySkipped === 'function' && isActivitySkipped(a)) {
+                    line += ' (בוטל היום — אין חוג! אל תתחשב בו)';
+                } else if (a.day === nowDay) {
                     var fp = a.from.split(':'), diff = (parseInt(fp[0])*60+parseInt(fp[1])) - (nowH2*60+nowM2);
                     if (diff > 0 && diff < 300)  line += ' (בעוד ' + diff + ' דק!)';
                     else if (diff <= 0 && diff > -120) line += ' (פעיל עכשיו!)';
