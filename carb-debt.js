@@ -11,7 +11,9 @@
 //   3. closed  — זוהתה בלופ הזנה נוספת בגודל החוב, או שלחצתם "הזנתי" / "לא צריך".
 //      expired — עבר הזמן בלי צורך להשלים.
 //
-//  ⚠️ התראות עובדות רק כשהאפליקציה פתוחה (גם ברקע בדפדפן), לא כשהיא סגורה.
+//  ⚠️ התראות מהאפליקציה עצמה עובדות רק כשהיא פתוחה. לכן החוב נשמר גם ב-Nightscout
+//  (הערות LOOPIE_DEBT), ושירות בענן (worker/index.mjs) בודק כל דקה ושולח ל-ntfy.
+//  כשהשירות פעיל (סימון "התראות ntfy" במסך ההתחברות) — האפליקציה לא שולחת התראה כפולה.
 //  הפונקציה הטהורה debtStep נבדקת ב-tests/carb-debt.test.js
 // ============================================================
 
@@ -71,6 +73,58 @@ function debtStep(debt, now, obs) {
     } };
 }
 
+// ─── שמירה ב-Nightscout (משותף לאפליקציה ולשירות בענן) ──────
+var DEBT_TAG = 'LOOPIE_DEBT', DEBT_CLOSE_TAG = 'LOOPIE_DEBT_CLOSE', DEBT_NOTIFIED_TAG = 'LOOPIE_DEBT_NOTIFIED';
+
+function debtNote(tag, obj) {
+    return { eventType: 'Note', enteredBy: 'Loopie', created_at: new Date().toISOString(),
+             notes: tag + ' ' + JSON.stringify(obj) };
+}
+
+// טהור: משחזר את החוב האחרון מתוך רשומות Nightscout
+function debtFromTreatments(treatments) {
+    var parse = function (t, tag) {
+        var n = (t && t.notes) || '';
+        if (n.indexOf(tag + ' ') !== 0) return null;
+        try { return JSON.parse(n.slice(tag.length + 1)); } catch (e) { return null; }
+    };
+    var tTime = function (t) { return new Date(t.created_at || t.timestamp).getTime(); };
+    var latest = null;
+    (treatments || []).forEach(function (t) {
+        var d = parse(t, DEBT_TAG);
+        if (d && d.id && (!latest || d.queryT > latest.queryT)) latest = d;
+    });
+    if (!latest) return null;
+    var debt = Object.assign({ status: 'pending', mealT: null, lastNotified: null }, latest);
+    (treatments || []).forEach(function (t) {
+        var c = parse(t, DEBT_CLOSE_TAG);
+        if (c && c.id === debt.id) { debt.status = 'closed'; debt.reason = c.reason || 'נסגר'; }
+        var n = parse(t, DEBT_NOTIFIED_TAG);
+        if (n && n.id === debt.id) debt.lastNotified = Math.max(debt.lastNotified || 0, tTime(t));
+    });
+    return debt;
+}
+
+async function _sha1Hex(s) {
+    var buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));
+    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+// כתיבה ל-Nightscout מהאפליקציה (לא חוסם — אם נכשל, התזכורת המקומית עדיין עובדת)
+async function _nsPostNote(tag, obj) {
+    try {
+        if (typeof nsUrl !== 'function' || !nsUrl()) return false;
+        var res = await fetch(nsUrl() + '/api/v1/treatments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-secret': await _sha1Hex(nsSecret()) },
+            body: JSON.stringify(debtNote(tag, obj))
+        });
+        return res.ok;
+    } catch (e) { console.warn('[Loopie] NS note failed', e); return false; }
+}
+
+function serverAlertsOn() { try { return localStorage.getItem('loopie_server_alerts') === '1'; } catch (e) { return false; } }
+
 // ─── אחסון ─────────────────────────────────────────────────
 function getDebt() { try { return JSON.parse(localStorage.getItem(DEBT_KEY) || 'null'); } catch (e) { return null; } }
 function _saveDebt(d) { try { localStorage.setItem(DEBT_KEY, JSON.stringify(d)); } catch (e) {} renderDebtBanner(); }
@@ -78,14 +132,17 @@ function _saveDebt(d) { try { localStorage.setItem(DEBT_KEY, JSON.stringify(d));
 // נקרא מהחישוב המהיר
 function openDebt(food, carbs, durationH, fatty) {
     if (!(carbs > 0)) return;
-    _saveDebt({ id: Date.now(), food: food, carbs: carbs, durationH: durationH || 3, fatty: !!fatty,
-                queryT: Date.now(), mealT: null, status: 'pending', lastNotified: null });
+    var d = { id: Date.now(), food: food, carbs: carbs, durationH: durationH || 3, fatty: !!fatty,
+              queryT: Date.now(), mealT: null, status: 'pending', lastNotified: null };
+    _saveDebt(d);
+    _nsPostNote(DEBT_TAG, { id: d.id, food: d.food, carbs: d.carbs, durationH: d.durationH, fatty: d.fatty, queryT: d.queryT });
 }
 
 function closeDebt(reason) {
     var d = getDebt(); if (!d) return;
     d.status = 'closed'; d.reason = reason || 'נסגר ידנית';
     _saveDebt(d);
+    _nsPostNote(DEBT_CLOSE_TAG, { id: d.id, reason: d.reason });
     try { closePopup(); } catch (e) {}
 }
 
@@ -107,7 +164,8 @@ function runDebtCheck() {
     var r = debtStep(d, Date.now(), obs);
     _saveDebt(r.debt);
     if (r.notify) {
-        if (typeof sendNotification === 'function')
+        // כשהשירות בענן פעיל — הוא שולח ל-ntfy; כאן רק חלון בתוך האפליקציה
+        if (!serverAlertsOn() && typeof sendNotification === 'function')
             sendNotification(r.notify.title, r.notify.body, { tag: 'loopie-debt', requireInteraction: true });
         try {
             showPopup(r.notify.title,
@@ -130,6 +188,12 @@ function renderDebtBanner() {
         : '🛡️ חוב ' + d.carbs + 'g מ' + d.food + ' — תזכורת מ-' +
           hhmm(d.mealT + (d.fatty ? DEBT.START_FATTY_MIN : DEBT.START_MIN) * 60000) + ' אם הסוכר מעל ' + DEBT.BG_THRESHOLD;
     el.innerHTML = "<div style='margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(139,92,246,0.10);border:1px solid rgba(139,92,246,0.4);font-size:12px;line-height:1.6;text-align:right;direction:rtl'>" +
-        txt + "<br><small style='color:#aaa'>התזכורת מגיעה רק כשהאפליקציה פתוחה.</small> " +
+        txt + "<br><small style='color:#aaa'>" + (serverAlertsOn() ? "התזכורת תגיע ב-ntfy." : "התזכורת מגיעה רק כשהאפליקציה פתוחה.") + "</small> " +
         "<a href='#' onclick=\"closeDebt('בוטל ידנית');return false\" style='color:#93c5fd;font-size:11px'>בטל חוב</a></div>";
+}
+
+// לשירות בענן (worker) ולבדיקות — בדפדפן אין module ולכן זה לא רץ
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { debtStep: debtStep, DEBT: DEBT, debtFromTreatments: debtFromTreatments, debtNote: debtNote,
+                       DEBT_TAG: DEBT_TAG, DEBT_CLOSE_TAG: DEBT_CLOSE_TAG, DEBT_NOTIFIED_TAG: DEBT_NOTIFIED_TAG };
 }

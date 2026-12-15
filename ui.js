@@ -210,7 +210,7 @@ function _calcFoodLocally(userInput) {
         (debtCarbs > 0 ?
         "<div style='font-size:11px;color:#aaa;margin-bottom:8px;padding:6px 10px;background:#0a0a14;border-radius:6px'>" +
         "🛡️ <b>" + debtCarbs + "g</b> חוב ברקע — אם מ" + (typeof DEBT_START_TXT === 'function' ? DEBT_START_TXT() : 'שעה') + " אחרי האכילה הסוכר עולה מעל " + (typeof DEBT !== 'undefined' ? DEBT.BG_THRESHOLD : 140) + ", תקבלו תזכורת להזין אותם ללופ." +
-        "<br><small style='color:#777'>(התזכורת מגיעה רק כשהאפליקציה פתוחה. לא אוכל עכשיו? אם לא תהיה הזנה בלופ תוך 45 דק', החוב יימחק לבד.)</small>" +
+        "<br><small style='color:#777'>(" + (typeof serverAlertsOn === 'function' && serverAlertsOn() ? "התזכורת תגיע ב-ntfy." : "התזכורת מגיעה רק כשהאפליקציה פתוחה.") + " לא אוכל עכשיו? אם לא תהיה הזנה בלופ תוך 45 דק', החוב יימחק לבד.)</small>" +
         "</div>" : "") +
 
         // הערת לילה בטיחותית
@@ -2432,6 +2432,7 @@ function renderProfile() {
     var savedSecret = localStorage.getItem('loopie_ns_secret');
     if (savedUrl)    { var nu = document.getElementById('nsUrl');    if(nu) nu.value = savedUrl; }
     if (savedSecret) { var as = document.getElementById('apiSecret'); if(as) as.value = savedSecret; }
+    var sa = document.getElementById('server-alerts'); if (sa) sa.checked = localStorage.getItem('loopie_server_alerts') === '1';
     var savedGk = localStorage.getItem('loopie_gemini_key');
     if (savedGk) { var gk = document.getElementById('geminiKeyInput'); if(gk) gk.value = savedGk; }
     var savedEmail = localStorage.getItem('loopie_email');

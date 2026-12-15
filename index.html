@@ -33,6 +33,11 @@
     <input type="password" id="geminiKeyInput" placeholder="הדבק כאן את המפתח" autocomplete="off">
 
     <div class="remember-row">
+        <input type="checkbox" id="server-alerts" onchange="localStorage.setItem('loopie_server_alerts', this.checked ? '1' : '0')">
+        <label for="server-alerts">התראות ntfy מהשרת פעילות</label>
+    </div>
+
+    <div class="remember-row">
         <input type="checkbox" id="remember-me" checked>
         <label for="remember-me">זכור אותי</label>
     </div>

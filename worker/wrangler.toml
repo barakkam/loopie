@@ -1,0 +1,9 @@
+name = "loopie-alerts"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APP_URL = "https://barakkam.github.io/loopie/"
