@@ -945,7 +945,7 @@ async function askOmnibox() {
         var localAct = _parseActivityLocally(q);
         if (localAct) { _handleActivityObj(localAct, q); return; }
         // fallback → Gemini
-        var actResp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + geminiKey(), {
+        var actResp = await fetch(geminiUrl(), {
             method:"POST", headers:{"Content-Type":"application/json"},
             body: JSON.stringify({ contents:[{role:"user",parts:[{text:q}]}], systemInstruction:{parts:[{text:buildGeminiPrompt(buildNSContext(),'act').split('פורמט פלט')[0]+"פורמט: JSON בלבד: {action,name,day,startTime,endTime,intensity}. ימים: ראשון–שבת."}]}, generationConfig:{maxOutputTokens:150,temperature:0.0} })
         });
@@ -1106,7 +1106,7 @@ async function askGeminiAdvisor(userQuestion) {
             closePopup();
             showPopup('📷 LOOPIE Vision', "<div style='text-align:center;padding:20px;color:#888'>מנתח תמונה... 🧠</div>");
             _clearImage();
-            var vRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + geminiKey(), {
+            var vRes = await fetch(geminiUrl(), {
                 method: 'POST', headers: {'Content-Type':'application/json'},
                 body: JSON.stringify({ contents:[imgMsg], systemInstruction:{parts:[{text:sysPrompt}]}, generationConfig:{maxOutputTokens:1024,temperature:0.2} })
             });
@@ -1128,7 +1128,7 @@ async function askGeminiAdvisor(userQuestion) {
             var timer = setTimeout(function(){ controller.abort(); }, timeoutMs);
             try {
                 var res = await fetch(
-                    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + geminiKey(),
+                    geminiUrl(),
                     {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
@@ -2380,6 +2380,8 @@ function renderProfile() {
     var savedSecret = localStorage.getItem('loopie_ns_secret');
     if (savedUrl)    { var nu = document.getElementById('nsUrl');    if(nu) nu.value = savedUrl; }
     if (savedSecret) { var as = document.getElementById('apiSecret'); if(as) as.value = savedSecret; }
+    var savedGk = localStorage.getItem('loopie_gemini_key');
+    if (savedGk) { var gk = document.getElementById('geminiKeyInput'); if(gk) gk.value = savedGk; }
     var savedEmail = localStorage.getItem('loopie_email');
     if (savedEmail) { var em = document.getElementById('user-email'); if(em) em.value = savedEmail; }
     var savedKw = localStorage.getItem('loopie_keywords');

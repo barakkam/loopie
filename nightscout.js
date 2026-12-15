@@ -359,12 +359,23 @@ function extractEmojis(text) {
 function nsUrl()    { return (document.getElementById('nsUrl')||{value:''}).value.trim().replace(/\/$/, ''); }
 function nsSecret() { return (document.getElementById('apiSecret')||{value:''}).value.trim(); }
 
+// ─── Gemini ──────────────────────────────────────────────────
+// שם המודל מוגדר במקום אחד בלבד. כשגוגל מוציאה מודל משימוש — משנים רק כאן.
+var GEMINI_MODEL = 'gemini-2.5-flash';
+
+// המפתח לא נשמר בקוד (המאגר ציבורי!) — הוא מוזן במסך ההתחברות ונשמר רק במכשיר.
 function geminiKey() {
-    var e='LSYVETocdlZBBjEkWzsTCh8/OwEiXV5GcXgtACAFLxYCWi4ZMQRr';
-    var p='loopie2024daniel';
-    var d=atob(e), o='';
-    for(var i=0;i<d.length;i++) o+=String.fromCharCode(d.charCodeAt(i)^p.charCodeAt(i%p.length));
-    return o;
+    var el = document.getElementById('geminiKeyInput');
+    var v  = (el && el.value.trim()) || localStorage.getItem('loopie_gemini_key') || '';
+    return v.trim();
+}
+
+function geminiUrl() {
+    if (!geminiKey()) {
+        showPopup('🔑 חסר מפתח Gemini', 'יש להזין מפתח Gemini API במסך ההתחברות (נקה נתונים שמורים ← התחבר מחדש).');
+        throw new Error('חסר מפתח Gemini');
+    }
+    return 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent?key=' + encodeURIComponent(geminiKey());
 }
 
 function nsGet(path) {
@@ -440,6 +451,8 @@ async function connect() {
             var as = document.getElementById('apiSecret');
             if (nu) localStorage.setItem('loopie_ns_url', nu.value.trim());
             if (as) localStorage.setItem('loopie_ns_secret', as.value.trim());
+            var gk = document.getElementById('geminiKeyInput');
+            if (gk && gk.value.trim()) localStorage.setItem('loopie_gemini_key', gk.value.trim());
         }
         fetchData();
         refreshTimer = setInterval(fetchData, 60000);
@@ -1192,7 +1205,7 @@ async function importFromGmail(token) {
             'החזר JSON בלבד: [{"name":"שם","day":0-6,"from":"HH:MM","to":"HH:MM","intensity":"low/medium/high"}]\n'+
             'יום 0=ראשון, 1=שני...\nאם אין מידע על שעה — דלג על הפריט.\n\nמיילים:\n'+
             found.map(function(f,i){ return (i+1)+'. '+f.subject; }).join('\n');
-        var aiRes  = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+geminiKey(),
+        var aiRes  = await fetch(geminiUrl(),
             { method:'POST', headers:{'Content-Type':'application/json'},
               body:JSON.stringify({ contents:[{parts:[{text:prompt}]}], generationConfig:{maxOutputTokens:500,temperature:0.0} }) });
         var aiData = await aiRes.json();
@@ -1765,6 +1778,7 @@ function checkPendingDose() {
 function clearSaved() {
     localStorage.removeItem('loopie_ns_url');
     localStorage.removeItem('loopie_ns_secret');
+    localStorage.removeItem('loopie_gemini_key');
     location.reload();
 }
 
