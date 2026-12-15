@@ -62,7 +62,7 @@ var FOOD_DB = {
     "ביסלי":        { carbs: 12,  durationH: 2, notes: "שקית קטנה 25g" },
     "חטיף":         { carbs: 15,  durationH: 2, notes: "שקית קטנה" },
     "פיצה פטה":     { carbs: 20,  durationH: 3, notes: "2 פרוסות קטנות" },
-    "חלב סויה":     { carbs: 12,  durationH: 1.5, notes: "כוס 250ml — GI נמוך" },
+    "חלב סויה":     { carbs: 5,   durationH: 1.5, notes: "כוס 250ml — GI נמוך" },
     "חלב שקדים":    { carbs: 4,   durationH: 1.5, notes: "כוס 250ml" },
     "חלב":          { carbs: 12,  durationH: 1.5, notes: "כוס 250ml" },
     "פתיבר":        { carbs: 7.5, durationH: 2,   notes: "פתיבר שלם — פחמימות איטיות" },

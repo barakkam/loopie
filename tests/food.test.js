@@ -39,6 +39,9 @@ test('ערכים שאושרו על ידי ההורים', () => {
   assert.strictEqual(FOOD_DB['פסטה'].carbs, 30);
   assert.strictEqual(FOOD_DB['גלוקוז'].carbs, 15);
   assert.strictEqual(FOOD_DB['שניצל'].carbs, 10);
+  assert.strictEqual(FOOD_DB['חלב סויה'].carbs, 5);
+  assert.strictEqual(FOOD_DB['אורז'].carbs, 5);
+  assert.strictEqual(FOOD_DB["צ'יפס"].carbs * 10, 15);
   assert.strictEqual(FOOD_DB['קרואסון'], undefined, 'קרואסון עובר ל-Gemini');
 });
 
@@ -53,6 +56,15 @@ test('פיצול: רגיל 70%, שומני 50%', () => {
   assert.deepStrictEqual(at('פיתה'), { total: 50, enter: 35 });
   assert.deepStrictEqual(at('המבורגר'), { total: 50, enter: 25 });
   assert.deepStrictEqual(at('פיצה ביתית 2'), { total: 50, enter: 25 });
+});
+
+test('חלב סויה לא מתבלבל עם חלב רגיל', () => {
+  assert.strictEqual(at('חלב סויה').total, 5);
+  assert.strictEqual(at('חלב').total, 12);
+});
+
+test("10 צ'יפס = 15g", () => {
+  assert.strictEqual(at("10 צ'יפס").total, 15);
 });
 
 test('בוקר 06-09: 100% מראש', () => {

@@ -5,7 +5,7 @@
 //     (ורק בעת הוספה ל-Home Screen כ-PWA).
 // ============================================================
 
-var CACHE_NAME = 'loopie-v4';
+var CACHE_NAME = 'loopie-v5';
 
 // ── Install ───────────────────────────────────────────────────
 self.addEventListener('install', function(e) {
