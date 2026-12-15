@@ -769,32 +769,8 @@ async function fetchData() {
             };
         } catch(e) { console.warn('[Loopie] GlobalState sync error:', e); }
 
-        // בדיקת חוב פחמימות (חוק ה-3)
-        try {
-            var debtRaw = localStorage.getItem('active_debt');
-            if (debtRaw) {
-                var debt = JSON.parse(debtRaw);
-                if (debt.status === 'open') {
-                    var sgvNow  = nsData.currentSgv || 0;
-                    var trendNow = nsData.trend || '';
-                    var rising  = ['SingleUp','DoubleUp','FortyFiveUp'].indexOf(trendNow) >= 0;
-                    if (sgvNow > 150 && rising) {
-                        var cr    = nsData.cr || 15;
-                        var debtU = Math.round(debt.carbs / cr * 10) / 10;
-                        sendLocalPush('⏰ חוק ה-3 — זמן להשלמה!',
-                            'זיהיתי עלייה מ'+debt.meal+'! הזרק עוד '+debt.carbs+'g = '+debtU+'U');
-                        showPopup('⏰ זמן להשלמה!',
-                            "<div style='font-size:14px;text-align:right'>זיהיתי עלייה מה<b>"+debt.meal+"</b>!<br><br>"+
-                            "הזרק השלמה:<br><b>"+debt.carbs+"g = "+debtU+"U</b><br><br>"+
-                            "<button onclick='_closeDebt()' style='width:100%;padding:10px;background:#10b981;border:none;border-radius:8px;color:#fff;font-size:14px;cursor:pointer'>✅ הזרקתי — סגור חוב</button></div>");
-                    }
-                    var prevIob = parseFloat(localStorage.getItem('_lastIob')||'0');
-                    var currIob = parseFloat(nsData.iob||'0');
-                    if (currIob > prevIob + 0.3) { debt.status='closed'; localStorage.setItem('active_debt',JSON.stringify(debt)); }
-                    localStorage.setItem('_lastIob', String(currIob));
-                }
-            }
-        } catch(e) {}
+        // בדיקת חוב פחמימות — carb-debt.js
+        try { if (typeof runDebtCheck === 'function') runDebtCheck(); } catch(e) { console.warn('debt check', e); }
 
         // בדיקת כשל פוד מהיר
         try {
@@ -810,10 +786,7 @@ async function fetchData() {
     } catch(e) { console.error('fetchData error:', e); }
 }
 
-function _closeDebt() {
-    try { var d=JSON.parse(localStorage.getItem('active_debt')||'{}'); d.status='closed'; localStorage.setItem('active_debt',JSON.stringify(d)); } catch(e) {}
-    closePopup();
-}
+function _closeDebt() { if (typeof closeDebt === 'function') closeDebt('נסגר ידנית'); }
 
 async function loadHistory() {
     try {
@@ -1325,13 +1298,8 @@ if ('Notification' in window) {
 
 function _swNotify(sgv, trend) {
     if (_notifPermission!=='granted') return;
-    var debtRaw=null;
-    try { debtRaw=JSON.parse(localStorage.getItem('active_debt')||'null'); } catch(e){}
     if (sgv<70) new Notification('🚨 התרעת היפו!',{body:'סוכר נוכחי: '+sgv+' — קח גלוקוז מיד!',tag:'loopie-hypo',requireInteraction:true});
-    if (sgv>150&&debtRaw&&debtRaw.status==='open') {
-        var rising=['SingleUp','DoubleUp','FortyFiveUp'].indexOf(trend)>=0;
-        if(rising) new Notification('📋 תזכורת חוק ה-3',{body:'זמן להזריק את חוב הפחמימות שנותר מ'+debtRaw.meal+'!',tag:'loopie-debt',requireInteraction:true});
-    }
+    // תזכורת חוב — עברה ל-carb-debt.js (runDebtCheck)
 }
 
 function sendNotification(title, body, options) {

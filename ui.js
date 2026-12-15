@@ -125,6 +125,7 @@ function _calcFoodLocally(userInput) {
     if (baseCarbs > 150) return null;
     window._lastLocalCalc = { key: matchedKey, qty: qty, baseCarbs: baseCarbs, perUnit: perUnitCarbs,
                               tableCarbs: matched.carbs, override: !!ovr };
+    var _lcRef = window._lastLocalCalc;
     var hours     = matched.durationH || 3;
     var isFatty      = hours >= 4;
     var isExtremeFat = !!(matched && matched.isExtremeFat);
@@ -144,6 +145,7 @@ function _calcFoodLocally(userInput) {
     var actRed = (typeof getActivityReduction === 'function') ? getActivityReduction(new Date()) : { factor: 1, pct: 0 };
     var nowCarbs  = Math.round(baseCarbs * splitPct * actRed.factor);
     var debtCarbs = Math.round(baseCarbs * (1 - splitPct));
+    _lcRef.debtCarbs = debtCarbs; _lcRef.durationH = hours; _lcRef.fatty = isFatty;
 
     // סימולציה
     var dryBolus    = Math.round((nowCarbs / cr) * 100) / 100;
@@ -207,7 +209,8 @@ function _calcFoodLocally(userInput) {
         // חוב ברקע
         (debtCarbs > 0 ?
         "<div style='font-size:11px;color:#aaa;margin-bottom:8px;padding:6px 10px;background:#0a0a14;border-radius:6px'>" +
-        "🛡️ <b>" + debtCarbs + "g</b> חוב ברקע — התראת פוש תישלח מתי להשלים." +
+        "🛡️ <b>" + debtCarbs + "g</b> חוב ברקע — אם מ" + (typeof DEBT_START_TXT === 'function' ? DEBT_START_TXT() : 'שעה') + " אחרי האכילה הסוכר עולה מעל " + (typeof DEBT !== 'undefined' ? DEBT.BG_THRESHOLD : 140) + ", תקבלו תזכורת להזין אותם ללופ." +
+        "<br><small style='color:#777'>(התזכורת מגיעה רק כשהאפליקציה פתוחה. לא אוכל עכשיו? אם לא תהיה הזנה בלופ תוך 45 דק', החוב יימחק לבד.)</small>" +
         "</div>" : "") +
 
         // הערת לילה בטיחותית
@@ -1044,6 +1047,7 @@ async function askGeminiAdvisor(userQuestion) {
         if (localResult) {
             showPopup('⚡ ' + userQuestion.trim(), localResult);
             var lc = window._lastLocalCalc;
+            if (lc && lc.debtCarbs > 0 && typeof openDebt === 'function') openDebt(lc.key, lc.debtCarbs, lc.durationH, lc.fatty);
             if (lc && typeof mealMemoryAppend === 'function') {
                 mmLogQuery(lc.key);
                 mealMemoryAppend(lc.key, lc);
