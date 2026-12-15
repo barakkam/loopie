@@ -15,7 +15,8 @@
 var FOOD_DB = {
     "פיתה":         { carbs: 50,  durationH: 3, notes: "פחמימות מהירות-בינוניות" },
     "פיצה ביתית":   { carbs: 25,  durationH: 5, notes: "שומן גבוה — ספיגה איטית", perUnit: "חתיכה" },
-    "פיצה מסעדה":   { carbs: 40,  durationH: 5, notes: "שומן גבוה — ספיגה איטית (40g לסלייס)", perUnit: "חתיכה" },
+    "פיצה מסעדה":   { carbs: 35,  durationH: 5, notes: "שומן גבוה — ספיגה איטית (35g למשולש)", perUnit: "חתיכה" },
+    "פיצה פיצרייה": { carbs: 35,  durationH: 5, notes: "שומן גבוה — ספיגה איטית (35g למשולש)", perUnit: "חתיכה" },
     "המבורגר":      { carbs: 50,  durationH: 5, notes: "שומן+חלבון — ספיגה איטית" },
     "ציפס":         { carbs: 1.5, durationH: 3, notes: "יחידה אחת (10 יח'=15g)", perUnit: "יחידה" },
     "צ'יפס":        { carbs: 1.5, durationH: 3, notes: "יחידה אחת (10 יח'=15g)", perUnit: "יחידה" },
@@ -31,10 +32,9 @@ var FOOD_DB = {
     "תמר":          { carbs: 18,  durationH: 1, notes: "תמר אחד — GI גבוה", perUnit: "תמר" },
     "לחם":          { carbs: 15,  durationH: 2, notes: "פרוסה — GI בינוני", perUnit: "פרוסה" },
     "במבה":         { carbs: 10,  durationH: 2, notes: "שקית קטנה 25g" },
-    "קרואסון":      { carbs: 30,  durationH: 3, notes: "שומן בינוני — ספיגה בינונית" },
+    // קרואסון — הוסר בכוונה: הגדלים משתנים מאוד, Gemini מעריך לפי התיאור/התמונה
     "גבינה לבנה":   { carbs: 3,   durationH: 1, notes: "100g — פחמימות נמוכות" },
     "יוגורט":       { carbs: 12,  durationH: 1, notes: "גביע — GI נמוך" },
-    "חלב":          { carbs: 12,  durationH: 1, notes: "כוס 250ml" },
     "שוקולד":       { carbs: 20,  durationH: 2, notes: "קוביית שוקולד 40g" },
     "עוגייה":       { carbs: 10,  durationH: 2, notes: "עוגייה אחת", perUnit: "עוגייה" },
     "גלידה":        { carbs: 20,  durationH: 3, notes: "כדור — GI גבוה + שומן מאט ספיגה", perUnit: "כדור" },
@@ -45,7 +45,7 @@ var FOOD_DB = {
     "בורקס":        { carbs: 30,  durationH: 5, notes: "שומן גבוה — ספיגה איטית" },
     "בורקס גבינה":  { carbs: 28,  durationH: 5, notes: "שומן גבוה" },
     "בורקס תפוח אדמה": { carbs: 32, durationH: 5, notes: "עמילן + שומן — ספיגה איטית" },
-    "שניצל":        { carbs: 15,  durationH: 3, notes: "ציפוי — GI בינוני" },
+    "שניצל":        { carbs: 10,  durationH: 3, notes: "ציפוי — GI בינוני" },
     "פלאפל":        { carbs: 20,  durationH: 3, notes: "3 כדורים" },
     "חומוס":        { carbs: 15,  durationH: 3, notes: "מנה — GI נמוך" },
     "אבטיח":        { carbs: 15,  durationH: 1, notes: "פרוסה — GI גבוה" },
@@ -70,6 +70,15 @@ var FOOD_DB = {
     "גלוקוז":       { carbs: 15,  durationH: 0.5, notes: "טבלית גלוקוז — מהיר מאוד" },
     "חצי גלוקוז":   { carbs: 7.5, durationH: 0.5, notes: "חצי טבלית" }
 };
+// טבלת המאכלים להנחיות Gemini — נבנית מ-FOOD_DB כדי ששני המסלולים
+// (חישוב מקומי ו-Gemini) ישתמשו תמיד באותם ערכים.
+function foodTableForPrompt() {
+    return Object.keys(FOOD_DB).map(function(k) {
+        var f = FOOD_DB[k];
+        return k + "=" + f.carbs + "g" + (f.perUnit ? "/" + f.perUnit : "") + "/" + f.durationH + "ש'";
+    }).join(" | ");
+}
+
 // ─── חישוב מקומי מהיר (ללא גמיני) ──────────────────────────
 function _calcFoodLocally(userInput) {
     var q    = userInput.trim().toLowerCase();
@@ -1247,15 +1256,8 @@ function buildGeminiSystemPrompt(cr, isf, ctx) {
         "הוראת IOB: " + ((ctx && ctx._iobNote) ? ctx._iobNote : "חשב ניכוי רגיל.") + "\n" +
         "מכפיל שעה: " + ((ctx && ctx._nightMult) ? "x" + ctx._nightMult : "x1.0") + "\n\n" +
 
-        "── מסד מאכלים קשיח (100g ליחידה כברירת מחדל) ──\n" +
-        "פיתה=50g/3ש' | לחם פרוס=15g/3ש' | כוס פסטה=40g/3ש' | כוס אורז=45g/3ש'\n" +
-        "בננה=25g/3ש' | תפוח=15g/3ש' | כוס מיץ=25g/3ש' | פתיבר=7.5g/3ש'\n" +
-        "פיצה ביתית/משולש ביתי=22g/יח'/4ש' | פיצה פיצרייה/מסעדה/קנויה=35g/יח'/5ש'\n" +
-        "המבורגר+לחמנייה=30g/4ש' | שניצל מטוגן=10g/4ש'\n" +
-        "ג'חנון 100g=50g/5ש' | מלאווח=40g/4ש' | צ'יפס=30g/4ש' | בורקס=25g/3ש'\n" +
-        "קרפלך=7g/יחידה/3ש' | דים סאם=7.5g/יחידה/3ש'\n" +
-        "קרואסון=25g/3ש' | בייגלה=55g/3ש' | שוקו=30g/3ש' | עוגיה=10g/3ש'\n" +
-        "חלב סויה רגיל=4g/3ש' | חלב סויה וניל/ממותק=12g/3ש'\n" +
+        "── מסד מאכלים קשיח (נוצר אוטומטית מ-FOOD_DB — מקור אמת יחיד) ──\n" +
+        foodTableForPrompt() + "\n" +
         "מאכל לא ברשימה: הערך הגיוני + 3ש'.\n" +
         "אם הוזן מספר מפורש ('פיצה 50') — השתמש בו ותעלם מהמילון.\n\n" +
 
