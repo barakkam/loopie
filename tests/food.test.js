@@ -89,3 +89,19 @@ test('כמויות לא סבירות — עובר ל-Gemini', () => {
 test('קרואסון לא מחושב מקומית', () => {
   assert.strictEqual(at('קרואסון'), null);
 });
+
+test('חוג: מפחית את הכמות להזין עכשיו, החוב לא משתנה', () => {
+  global.getActivityReduction = () => ({ factor: 0.6, pct: 40, phase: 'before', note: 'כדורגל בעוד 30 דק\'' });
+  try {
+    const html = load(NOON).calc('פיתה');
+    assert.deepStrictEqual(parse(html), { total: 50, enter: 21 }); // 50 × 70% × 0.6
+    assert.match(html, /כדורגל בעוד 30 דק/);
+    assert.match(html, /15g<\/b> חוב/);
+  } finally { delete global.getActivityReduction; }
+});
+
+test('בלי חוג — אין שינוי', () => {
+  global.getActivityReduction = () => ({ factor: 1, pct: 0, phase: null });
+  try { assert.deepStrictEqual(at('פיתה'), { total: 50, enter: 35 }); }
+  finally { delete global.getActivityReduction; }
+});

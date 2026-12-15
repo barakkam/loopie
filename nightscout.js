@@ -162,6 +162,10 @@ var SPORT_PLANS = {
 
 var INTENSITY_REDUCTION      = { low:0, medium:25, high:40 };
 var POST_ACTIVITY_REDUCTION  = { low:10, medium:20, high:30 };
+// ארוחה עד PRE_ACTIVITY_WINDOW_MIN דקות לפני חוג: האינסולין יגיע לשיא בזמן החוג,
+// לכן אותה הפחתה כמו בזמן החוג. לשינוי — רק כאן.
+var PRE_ACTIVITY_REDUCTION   = { low:0, medium:25, high:40 };
+var PRE_ACTIVITY_WINDOW_MIN  = 90;
 
 
 // ─── Firebase / זיכרון ───────────────────────────────────────
@@ -1072,20 +1076,7 @@ function checkActiveActivity() {
     return result;
 }
 
-function getActivityReduction() {
-    var now=new Date(), dayN=now.getDay(), nowMin=now.getHours()*60+now.getMinutes();
-    var factor=1.0, note='';
-    ACTIVITIES.forEach(function(a){
-        if(a.day!==dayN) return;
-        if(typeof isActivitySkipped==='function' && isActivitySkipped(a)) return; // בוטל היום
-        var sp=SPORT_PLANS[a.intensity]||SPORT_PLANS.medium;
-        var fromMin=parseInt(a.from.split(':')[0])*60+parseInt(a.from.split(':')[1]);
-        var toMin  =parseInt(a.to.split(':')[0])*60+parseInt(a.to.split(':')[1]);
-        if(nowMin>=fromMin&&nowMin<=toMin){ factor=1-INTENSITY_REDUCTION[a.intensity]/100; note="אימון "+a.name+" פעיל"; }
-        else if(nowMin>toMin&&(nowMin-toMin)<=sp.postDurationH*60){ factor=1-POST_ACTIVITY_REDUCTION[a.intensity]/100; note="לאחר אימון "+a.name; }
-    });
-    return { factor:factor, note:note };
-}
+// getActivityReduction — עבר ל-activity-skip.js
 
 // Pod management
 function podChanged() {

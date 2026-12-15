@@ -139,3 +139,36 @@ function handleActivitySkipCommand(text) {
     showPopup(p.action === 'skip' ? '🚫 חוג בוטל' : '✅ החוג חזר', activitySkipMessage(p.matches, p.action === 'skip', p.dayOffset));
     return true;
 }
+
+
+// ─── הפחתה בגלל חוג (לחישוב המהיר) ─────────────────────────
+// לפני החוג (עד PRE_ACTIVITY_WINDOW_MIN דק'), בזמנו, ואחריו (postDurationH שעות).
+// חוג שבוטל היום לא נספר. כשיש כמה — ההפחתה החזקה קובעת.
+// מחזיר { factor, pct, phase: 'before'|'during'|'after'|null, note, act, noBolus }
+function getActivityReduction(now) {
+    now = now || new Date();
+    var dayN = now.getDay(), nowMin = now.getHours() * 60 + now.getMinutes();
+    var best = { factor: 1, pct: 0, phase: null, note: '', act: null, noBolus: false };
+    var preWin = (typeof PRE_ACTIVITY_WINDOW_MIN !== 'undefined') ? PRE_ACTIVITY_WINDOW_MIN : 90;
+    (typeof ACTIVITIES !== 'undefined' ? ACTIVITIES : []).forEach(function (a) {
+        if (a.day !== dayN || isActivitySkipped(a, now)) return;
+        var lvl = (a.intensity === 'high' || a.intensity === 'גבוהה') ? 'high'
+                : (a.intensity === 'low' || a.intensity === 'נמוכה') ? 'low' : 'medium';
+        var sp = SPORT_PLANS[lvl];
+        var f = a.from.split(':'), t = a.to.split(':');
+        var fromMin = +f[0] * 60 + +f[1], toMin = +t[0] * 60 + +t[1];
+        var pct = 0, phase = null, note = '';
+        if (nowMin >= fromMin && nowMin <= toMin) {
+            pct = INTENSITY_REDUCTION[lvl]; phase = 'during'; note = a.name + ' עכשיו';
+        } else if (nowMin < fromMin && fromMin - nowMin <= preWin) {
+            pct = PRE_ACTIVITY_REDUCTION[lvl]; phase = 'before'; note = a.name + ' בעוד ' + (fromMin - nowMin) + " דק'";
+        } else if (nowMin > toMin && nowMin - toMin <= sp.postDurationH * 60) {
+            pct = POST_ACTIVITY_REDUCTION[lvl]; phase = 'after'; note = a.name + ' הסתיים לפני ' + (nowMin - toMin) + " דק'";
+        }
+        if (phase && (pct > best.pct || !best.phase)) {
+            best = { factor: 1 - pct / 100, pct: pct, phase: phase, note: note, act: a,
+                     noBolus: phase === 'during' && !!sp.noBolusRule };
+        }
+    });
+    return best;
+}

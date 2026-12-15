@@ -72,3 +72,37 @@ test('שמירה: מבוטל רק ביום שבוטל', () => {
   m.setActivitySkipped(football, false, tue);
   assert.ok(!m.isActivitySkipped(football, tue));
 });
+
+// ─── הפחתה בגלל חוג ───
+const red = new Function(src + '; return getActivityReduction;')();
+function withActs(acts, fn) {
+  Object.assign(global, {
+    ACTIVITIES: acts,
+    SPORT_PLANS: { low: { postDurationH: 2, noBolusRule: false }, medium: { postDurationH: 3, noBolusRule: true }, high: { postDurationH: 4, noBolusRule: true } },
+    INTENSITY_REDUCTION: { low: 0, medium: 25, high: 40 },
+    POST_ACTIVITY_REDUCTION: { low: 10, medium: 20, high: 30 },
+    PRE_ACTIVITY_REDUCTION: { low: 0, medium: 25, high: 40 },
+    PRE_ACTIVITY_WINDOW_MIN: 90,
+  });
+  try { return fn(); } finally { delete global.ACTIVITIES; }
+}
+const at = (h, mi) => new Date(2026, 11, 15, h, mi);
+
+test('הפחתה: לפני / בזמן / אחרי / רחוק', () => withActs([football], () => {
+  assert.deepStrictEqual([red(at(16, 0)).phase, red(at(16, 0)).pct], ['before', 40]);
+  assert.strictEqual(red(at(15, 0)).phase, null, '2 שעות לפני — מחוץ לחלון');
+  assert.deepStrictEqual([red(at(17, 30)).phase, red(at(17, 30)).pct, red(at(17, 30)).noBolus], ['during', 40, true]);
+  assert.deepStrictEqual([red(at(20, 0)).phase, red(at(20, 0)).pct], ['after', 30]);
+  assert.strictEqual(red(at(23, 0)).phase, null, 'יותר מ-4 שעות אחרי');
+}));
+
+test('הפחתה: חוג שבוטל היום לא נספר', () => withActs([football], () => {
+  m.setActivitySkipped(football, true, at(12, 0));
+  assert.strictEqual(red(at(16, 30)).factor, 1);
+  m.setActivitySkipped(football, false, at(12, 0));
+  assert.strictEqual(red(at(16, 30)).pct, 40);
+}));
+
+test('הפחתה: חוג ביום אחר לא נספר', () => withActs([karate], () => {
+  assert.strictEqual(red(at(16, 30)).factor, 1);
+}));

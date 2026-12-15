@@ -139,7 +139,10 @@ function _calcFoodLocally(userInput) {
     // פרוטוקול בוקר (06:00-09:00): 100% מראש אלא אם שומני קיצוני
     var morningOverride = isMorning && !isExtremeFat;
     var splitPct  = morningOverride ? 1.0 : (isFatty ? 0.5 : 0.7);
-    var nowCarbs  = Math.round(baseCarbs * splitPct);
+
+    // חוג לפני / בזמן / אחרי — מפחית את הכמות להזין עכשיו (לא עובר לחוב)
+    var actRed = (typeof getActivityReduction === 'function') ? getActivityReduction(new Date()) : { factor: 1, pct: 0 };
+    var nowCarbs  = Math.round(baseCarbs * splitPct * actRed.factor);
     var debtCarbs = Math.round(baseCarbs * (1 - splitPct));
 
     // סימולציה
@@ -166,7 +169,19 @@ function _calcFoodLocally(userInput) {
         (morningOverride ? "100% מראש — פרוטוקול בוקר (תנגודת גבוהה)" :
          isFatty ? "50% מ-" + baseCarbs + "g — מאכל שומני, יתרה כחוב" :
          "70% מ-" + baseCarbs + "g — פיצול רגיל") +
+        (actRed.pct > 0 ? ", ופחות " + actRed.pct + "% בגלל חוג" : "") +
         "</div></div>" +
+
+        // חוג
+        (actRed.phase ?
+        "<div style='background:rgba(245,158,11,0.10);border:1px solid #f59e0b;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px;line-height:1.6'>" +
+        "🏃 <b>" + actRed.note + "</b> — " +
+        (actRed.pct > 0 ? "הופחתו " + actRed.pct + "% מהכמות להזין עכשיו (" + Math.round(baseCarbs * splitPct) + "g → " + nowCarbs + "g)." : "עצימות נמוכה, ללא הפחתה.") +
+        (actRed.phase === 'before' ? "<br>אין בולוס תיקון לפני החוג. בדקו סוכר לפני היציאה." : "") +
+        (actRed.phase === 'after'  ? "<br>אחרי פעילות — סכנת היפו מאוחר. עקבו אחרי הסוכר." : "") +
+        (actRed.noBolus ? "<br><b style='color:#ef4444'>לפי תוכנית החוג — לא מזריקים בזמן הפעילות. שקלו לדחות את האכילה או להתייעץ.</b>" : "") +
+        "<br><small style='color:#aaa'>לא הולך לחוג? כתבו \"היום אין חוג\".</small>" +
+        "</div>" : "") +
 
         // ⭐ שורת זהב 2 — מה הלופ יציע (אימות)
         "<div style='background:rgba(16,185,129,0.10);border:1px solid #10b981;border-radius:10px;padding:13px;margin-bottom:10px'>" +
@@ -177,7 +192,7 @@ function _calcFoodLocally(userInput) {
         "</div>" +
 
         // הסבר — למה LOOPIE שינה מהחישוב הפשוט
-        (nowCarbs !== baseCarbs ?
+        (nowCarbs !== baseCarbs && !actRed.pct ?
         "<div style='font-size:11px;color:#c4b5fd;margin-bottom:10px;padding:8px 10px;background:rgba(139,92,246,0.08);border-radius:6px;line-height:1.6'>" +
         "💡 LOOPIE ממליץ להזין <b>" + nowCarbs + "g</b> במקום " + baseCarbs + "g המלאים — מתחשב ב" +
         (morningOverride ? "תנגודת בוקר" : isFatty ? "ספיגה איטית של מאכל שומני (מונע היפו)" : "פיצול לחוב") +
