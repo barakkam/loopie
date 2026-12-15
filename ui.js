@@ -88,6 +88,12 @@ function _calcFoodLocally(userInput) {
     var qtyMatch = q.match(/(\d+(?:\.\d+)?)\s*(יח'|יחידות?|חתיכות?|פרוסות?|כדורים?|כוסות?|כפות?|קרקרים?|עוגיות?|תמרים?)?/);
     var qty = qtyMatch ? parseFloat(qtyMatch[1]) : 1;
 
+    // בטיחות: משקל בגרמים ("ג'חנון 150 גרם") אינו מספר יחידות — לא מחשבים מקומית.
+    // לפני התיקון: 150 גרם ג'חנון חושבו כ-150 יחידות = 7500g פחמימה.
+    if (/\d\s*(גרם|גר'|ג'|g\b|gr\b|מ"ל|מל\b|ml\b)/i.test(userInput)) return null;
+    // בטיחות: כמות לא סבירה — לא מחשבים מקומית
+    if (!(qty > 0) || qty > 20) return null;
+
     // מצא מאכל ברשימה
     var matched = null, matchedKey = '';
     var keys = Object.keys(FOOD_DB);
@@ -104,6 +110,8 @@ function _calcFoodLocally(userInput) {
 
     // חישוב פחמימות
     var baseCarbs = matched.carbs * qty;
+    // בטיחות: סך פחמימות חריג לארוחה של ילד — לא נותנים המלצה אוטומטית
+    if (baseCarbs > 150) return null;
     var hours     = matched.durationH || 3;
     var isFatty      = hours >= 4;
     var isExtremeFat = !!(matched && matched.isExtremeFat);
