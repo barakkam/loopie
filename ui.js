@@ -1690,43 +1690,39 @@ async function generateReport(days) {
         var highHours = hourStats.filter(function(s){ return s && parseFloat(s.high) > 30; });
         var lowHours  = hourStats.filter(function(s){ return s && parseFloat(s.low)  > 10; });
 
-        var meals = treats.filter(function(t){ return t.carbs > 0; });
-        var postSpikes = [];
-        meals.forEach(function(m){
-            var mt = new Date(m.created_at).getTime();
-            var post2h = entries.filter(function(e){
-                var dt = new Date(e.dateString||e.date).getTime() - mt;
-                return dt > 60*60000 && dt < 2.5*3600000;
-            }).map(function(e){ return e.sgv; });
-            if (post2h.length) postSpikes.push(Math.max.apply(null, post2h));
-        });
-        var avgSpike = postSpikes.length ? (postSpikes.reduce(function(a,b){return a+b;},0)/postSpikes.length).toFixed(0) : null;
 
-        // בזאלי
-        var basalRecs = [];
-        if (store && store.basal) {
-            store.basal.forEach(function(b, i){
-                var nextB  = store.basal[i+1];
-                var startH = parseInt((b.time||'0:0').split(':')[0]);
-                var endH   = nextB ? parseInt(nextB.time.split(':')[0]) : 24;
-                var bucket = [];
-                for (var h = startH; h < endH; h++) if (hourStats[h]) bucket.push(hourStats[h]);
-                if (!bucket.length) return;
-                var avgBG = bucket.reduce(function(a,s){return a+s.avg;},0)/bucket.length;
-                var rec = null;
-                if      (avgBG > 180) rec = "⬆️ בזאלי " + b.time + ": " + b.value + " → <b>" + basalUp(b.value) + " U/hr</b>";
-                else if (avgBG < 80)  rec = "⬇️ בזאלי " + b.time + ": " + b.value + " → <b>" + basalDown(b.value) + " U/hr</b>";
-                if (rec && basalRecs.length < 3) basalRecs.push(rec);
-            });
+        // ── המלצות (report-recs.js): רק כשיש מספיק נתונים ודפוס ברור ──
+        var recsHtml = '';
+        try {
+            var bgT = entries.map(function(e){ return { t: new Date(e.dateString||e.date).getTime(), sgv: e.sgv }; })
+                             .filter(function(e){ return e.sgv > 0 && !isNaN(e.t); });
+            var trT = treats.map(function(t){ return { t: new Date(t.created_at||t.timestamp).getTime(),
+                        carbs: parseFloat(t.carbs)||0, insulin: parseFloat(t.insulin)||0,
+                        automatic: !!(t.automatic || t.isSMB || /smb|automatic/i.test(t.eventType||'')) }; })
+                             .filter(function(t){ return !isNaN(t.t); });
+            var carbT = trT.filter(function(t){ return t.carbs > 0; });
+            var info = rrDataCheck(bgT, days);
+            var recs = [];
+            if (info.ok && store) {
+                var mealsC = carbT.map(function(m){
+                    var later = carbT.filter(function(c){ return c !== m && c.t > m.t && c.t <= m.t + 3*3600000; });
+                    var win = bgT.filter(function(e){ return e.t >= m.t - 20*60000 && e.t <= m.t + 4*3600000 + 10*60000; });
+                    return mmClassifyMeal({ t: m.t, carbs: m.carbs }, later, win);
+                });
+                var corr = rrCorrections(bgT, trT, store.sens || store.sensitivity);
+                recs = rrBasal(bgT, carbT.map(function(c){ return c.t; }), store.basal, basalUp, basalDown)
+                    .concat(rrCR(mealsC, store.carbratio || store.carbRatio || store.ic))
+                    .concat(rrISF(corr, store.sens || store.sensitivity));
+                var validMeals = mealsC.filter(function(m){ return m.status !== 'skip'; }).length;
+                info.summary = 'נבדקו: ' + validMeals + ' ארוחות, ' + corr.length + ' תיקונים ידניים, שעות צום לבזאלי.';
+            } else if (info.ok) {
+                info = { ok: false, reason: 'לא נמצא פרופיל בלופ/Nightscout.' };
+            }
+            recsHtml = rrRenderHtml(recs, info);
+        } catch (re) {
+            console.error('report recs', re);
+            recsHtml = "<div style='color:#f59e0b;margin-bottom:14px'>לא ניתן לחשב המלצות: " + re.message + "</div>";
         }
-
-        var crRecs = [], isfRecs = [];
-        var profCR = store ? parseFloat(profileValueAt(store.carbratio||store.carbRatio||store.ic, 12)||15) : 15;
-        if (avgSpike && parseFloat(avgSpike) > 200) crRecs.push("📈 שיא ממוצע " + avgSpike + " — שקול CR ⬇️ " + profCR + " → " + (profCR-1).toFixed(0) + " g/U");
-        if (avgSpike && parseFloat(avgSpike) < 120) crRecs.push("📉 שיאים נמוכים " + avgSpike + " — שקול CR ⬆️ " + profCR + " → " + (profCR+1).toFixed(0) + " g/U");
-        var profISF = store ? parseFloat(profileValueAt(store.sens||store.sensitivity, 12)||120) : 120;
-        if (parseFloat(tirH) > 20)  isfRecs.push("🎯 " + tirH + "% מעל 180 — שקול ISF ⬇️ " + profISF + " → " + (Math.round(profISF*0.9/5)*5));
-        if (parseFloat(tirL)+parseFloat(tirVL) > 5) isfRecs.push("⚠️ " + (parseFloat(tirL)+parseFloat(tirVL)).toFixed(1) + "% מתחת 70 — שקול ISF ⬆️ " + profISF + " → " + (Math.round(profISF*1.1/5)*5));
 
         var r = "<div style='background:#0a0a14;border-radius:10px;padding:14px;margin-bottom:14px'>" +
             "<b style='color:var(--blue)'>📊 סיכום " + days + " ימים</b><br><br>" +
@@ -1750,13 +1746,7 @@ async function generateReport(days) {
             r += "</div>";
         }
 
-        var allRecs = basalRecs.concat(crRecs).concat(isfRecs);
-        if (allRecs.length) {
-            r += "<div style='background:rgba(59,130,246,0.08);border:1px solid var(--blue-dim);border-radius:10px;padding:14px;margin-bottom:14px'>" +
-                 "<b>💡 המלצות</b><br><br>" + allRecs.join("<br>") + "</div>";
-        } else {
-            r += "<div style='background:rgba(16,185,129,0.08);border:1px solid #10b981;border-radius:10px;padding:12px;margin-bottom:14px'>✅ <b>הגדרות נראות טובות</b> לתקופה זו.</div>";
-        }
+        r += recsHtml;
 
         r += "<small style='color:#555'>⚕️ ניתוח עזר בלבד — לא תחליף לשיקול רפואי.</small>";
         showPopup("📊 דוח " + days + " ימים", r);
