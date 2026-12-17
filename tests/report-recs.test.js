@@ -105,3 +105,78 @@ test('ISF: תיקונים מדויקים → אין המלצה', () => {
   const { tr, bg } = corrections(4, 10, 120);
   assert.deepStrictEqual(rr.rrISF(rr.rrCorrections(bg, tr, isf), isf), []);
 });
+
+// ─── שינויים בהגדרות ───
+const prof = (date, crEvening, basalNight) => ({
+  startDate: new Date(date).toISOString(), defaultProfile: 'Default',
+  store: { Default: {
+    basal: [{ time: '00:00', value: basalNight }, { time: '06:00', value: 0.7 }, { time: '20:00', value: 0.65 }],
+    carbratio: [{ time: '00:00', value: 15 }, { time: '07:00', value: 12 }, { time: '17:00', value: crEvening }],
+    sens: [{ time: '00:00', value: 120 }] } } });
+
+const CHANGE_T = DAY0 + 10 * 24 * H; // שינוי ביום ה-10
+
+test('זיהוי שינויים: CR ערב 11→10 ובזאלי לילה 0.6→0.65, עם השעות', () => {
+  const ch = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(CHANGE_T, 10, 0.65)]);
+  const cr = ch.find(c => c.kind === 'cr'), b = ch.find(c => c.kind === 'basal');
+  assert.deepStrictEqual([cr.label, cr.old, cr.new, cr.t], ['17:00–00:00', 11, 10, CHANGE_T]);
+  assert.deepStrictEqual([b.label, b.old, b.new], ['00:00–06:00', 0.6, 0.65]);
+  assert.strictEqual(ch.length, 2, 'ISF לא השתנה');
+});
+
+test('אין שינוי בין גרסאות זהות', () => {
+  assert.deepStrictEqual(rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(CHANGE_T, 11, 0.6)]), []);
+});
+
+test('בזאלי: נתונים מלפני השינוי לא נספרים → "מחכים" במקום המלצה', () => {
+  const changes = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(CHANGE_T, 11, 0.65)]);
+  const night = [{ time: '00:00', value: 0.65 }, { time: '06:00', value: 0.7 }];
+  // 14 ימים, לילות גבוהים רק לפני השינוי
+  const bg = cgm(14, (d, h) => h < 6 ? (d < 10 ? 220 : 130) : 130);
+  const r = rr.rrBasal(bg, [], night, null, null, changes);
+  assert.strictEqual(r.length, 0, 'אחרי השינוי הלילות תקינים — אין המלצה ואין המתנה (יש 4 ימים)');
+  // רק 2 ימים אחרי השינוי → מחכים
+  const changes2 = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(DAY0 + 12 * 24 * H, 11, 0.65)]);
+  const r2 = rr.rrBasal(bg, [], night, null, null, changes2);
+  assert.strictEqual(r2.length, 1);
+  assert.ok(r2[0].waiting);
+  assert.match(r2[0].why, /0\.6 → 0\.65/);
+});
+
+test('CR ערב שונה לפני כמה ימים → ארוחות ערב ישנות לא נספרות', () => {
+  const sched = [{ time: '00:00', value: 15 }, { time: '07:00', value: 12 }, { time: '17:00', value: 10 }];
+  const meals = mealsAt(19, 14, 230); // כל ארוחות הערב עלו — אבל רובן לפני השינוי
+  // שינוי ביום 11 → 3 ארוחות ערב מאז → מחכים
+  const late = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(DAY0 + 11 * 24 * H, 10, 0.6)]);
+  const r = rr.rrCR(meals, sched, late);
+  assert.strictEqual(r.length, 1);
+  assert.ok(r[0].waiting);
+  assert.match(r[0].why, /11 → 10/);
+  // שינוי ביום 10 → 4 ארוחות מאז, כולן גבוהות → המלצה שמבוססת רק עליהן
+  const changes = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(CHANGE_T, 10, 0.6)]);
+  const r1 = rr.rrCR(meals, sched, changes);
+  assert.ok(!r1[0].waiting);
+  assert.match(r1[0].why, /^4 ארוחות \(מאז השינוי/);
+  // ארוחות בוקר לא הושפעו מהשינוי — עדיין ממליצים לפי כל התקופה
+  const r2 = rr.rrCR(mealsAt(8, 6, 230), sched, changes);
+  assert.strictEqual(r2[0].label, '07:00–17:00');
+  assert.ok(!r2[0].waiting);
+});
+
+test('תצוגה: רשימת שינויים ו"מחכים לנתונים"', () => {
+  const changes = rr.rrProfileChanges([prof(DAY0, 11, 0.6), prof(CHANGE_T, 10, 0.6)]);
+  assert.match(rr.rrRenderChanges(changes, DAY0), /שינויים בהגדרות/);
+  const html = rr.rrRenderHtml([{ kind: 'cr', waiting: true, label: '17:00–00:00', why: 'שונה' }], { ok: true, summary: '' });
+  assert.match(html, /אין שינוי מומלץ/);
+  assert.match(html, /מחכים לנתונים אחרי שינוי/);
+});
+
+test('גיבוי מקומי: נשמרת גרסה רק כשמשהו השתנה', () => {
+  const store = {}; global.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  const p1 = prof(DAY0, 11, 0.6).store.Default, p2 = prof(CHANGE_T, 10, 0.6).store.Default;
+  assert.ok(rr.rrRecordSnapshot(p1, DAY0));
+  assert.ok(!rr.rrRecordSnapshot(p1, DAY0 + H));
+  assert.ok(rr.rrRecordSnapshot(p2, CHANGE_T));
+  const ch = rr.rrProfileChanges(rr.rrSnapshots());
+  assert.deepStrictEqual([ch[0].kind, ch[0].old, ch[0].new], ['cr', 11, 10]);
+});

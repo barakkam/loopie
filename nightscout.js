@@ -726,6 +726,7 @@ async function fetchData() {
             if (prof && prof.store) {
                 var sName = prof.defaultProfile || Object.keys(prof.store)[0];
                 fullHistory.profile = prof.store[sName];
+                try { if (typeof rrRecordSnapshot === 'function') rrRecordSnapshot(fullHistory.profile); } catch(e) {}
                 if (!parseFloat(nsData.basal)) {
                     var bNow = profileValueAt(fullHistory.profile.basal, new Date().getHours());
                     if (bNow) { nsData.basal = bNow; var be2=document.getElementById('stat-basal'); if(be2) be2.innerText=bNow; }

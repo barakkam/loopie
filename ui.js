@@ -1655,12 +1655,17 @@ async function generateReport(days) {
         var results = await Promise.all([
             nsGet('/api/v1/entries.json?find[dateString][$gte]=' + from + '&count=5000'),
             nsGet('/api/v1/treatments.json?find[created_at][$gte]=' + from + '&count=2000'),
-            nsGet('/api/v1/profile.json')
+            nsGet('/api/v1/profile.json?count=100')
         ]);
         var entries = results[0].ok ? await results[0].json() : [];
         var treats  = results[1].ok ? await results[1].json() : [];
         var profRaw = results[2].ok ? await results[2].json() : [];
-        var profD   = Array.isArray(profRaw) ? profRaw[0] : profRaw;
+        var profList = Array.isArray(profRaw) ? profRaw : [profRaw];
+        profList.sort(function(a,b){ return (Date.parse(b.startDate||b.created_at)||0) - (Date.parse(a.startDate||a.created_at)||0); });
+        var profD   = profList[0];
+        // שינויים: מההיסטוריה ב-Nightscout, ואם אין שם — מהגרסאות שהאפליקציה שמרה בעצמה
+        var changes = rrProfileChanges(profList);
+        if (!changes.length && typeof rrSnapshots === 'function') changes = rrProfileChanges(rrSnapshots());
         var store   = (profD && profD.store) ? profD.store[profD.defaultProfile || Object.keys(profD.store)[0]] : null;
 
         if (!entries.length) { showPopup("אין נתונים", "לא נמצאו קריאות סוכר לתקופה זו."); return; }
@@ -1710,15 +1715,15 @@ async function generateReport(days) {
                     return mmClassifyMeal({ t: m.t, carbs: m.carbs }, later, win);
                 });
                 var corr = rrCorrections(bgT, trT, store.sens || store.sensitivity);
-                recs = rrBasal(bgT, carbT.map(function(c){ return c.t; }), store.basal, basalUp, basalDown)
-                    .concat(rrCR(mealsC, store.carbratio || store.carbRatio || store.ic))
-                    .concat(rrISF(corr, store.sens || store.sensitivity));
+                recs = rrBasal(bgT, carbT.map(function(c){ return c.t; }), store.basal, basalUp, basalDown, changes)
+                    .concat(rrCR(mealsC, store.carbratio || store.carbRatio || store.ic, changes))
+                    .concat(rrISF(corr, store.sens || store.sensitivity, changes));
                 var validMeals = mealsC.filter(function(m){ return m.status !== 'skip'; }).length;
                 info.summary = 'נבדקו: ' + validMeals + ' ארוחות, ' + corr.length + ' תיקונים ידניים, שעות צום לבזאלי.';
             } else if (info.ok) {
                 info = { ok: false, reason: 'לא נמצא פרופיל בלופ/Nightscout.' };
             }
-            recsHtml = rrRenderHtml(recs, info);
+            recsHtml = rrRenderChanges(changes, Date.now() - days * 86400000) + rrRenderHtml(recs, info);
         } catch (re) {
             console.error('report recs', re);
             recsHtml = "<div style='color:#f59e0b;margin-bottom:14px'>לא ניתן לחשב המלצות: " + re.message + "</div>";
